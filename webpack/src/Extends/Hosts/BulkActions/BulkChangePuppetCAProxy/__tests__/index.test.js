@@ -5,7 +5,10 @@ import '@testing-library/jest-dom';
 
 import { openBulkModal } from 'foremanReact/common/BulkModalStateHelper';
 import { ForemanActionsBarContext } from 'foremanReact/components/HostDetails/ActionsBar';
-import { rtlHelpers } from 'foremanReact/common/rtlTestHelpers';
+import {
+  flushPatternflyTimers,
+  rtlHelpers,
+} from 'foremanReact/common/rtlTestHelpers';
 import { APIActions } from 'foremanReact/redux/API';
 import API from 'foremanReact/redux/API/API';
 
@@ -57,17 +60,27 @@ const renderScene = ({ contextValue = defaultContextValue } = {}) =>
   );
 
 const selectPuppetCAProxy = async () => {
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Select a Puppet CA Proxy' })
+  );
+  await userEvent.click(
+    screen.getByRole('option', {
+      name: 'ca-proxy1.example.com',
+      hidden: true,
+    })
+  );
+  await flushPatternflyTimers();
+};
+
+const setModalOpen = async isOpen => {
   await act(async () => {
-    await userEvent.click(await screen.findByText('Select a Puppet CA Proxy'));
-  });
-  await act(async () => {
-    await userEvent.click(screen.getByText('ca-proxy1.example.com'));
+    openBulkModal(MODAL_ID, isOpen);
   });
 };
 
 describe('BulkChangePuppetCAProxyScene', () => {
-  beforeEach(() => {
-    openBulkModal(MODAL_ID, false);
+  beforeEach(async () => {
+    await setModalOpen(false);
     API.get.mockImplementation(() => Promise.resolve(smartProxiesResponse));
   });
 
@@ -75,7 +88,7 @@ describe('BulkChangePuppetCAProxyScene', () => {
     jest.clearAllMocks();
   });
 
-  it('does not show the modal when bulk modal state is closed', () => {
+  it('does not show the modal when bulk modal state is closed', async () => {
     renderScene();
 
     expect(
@@ -84,7 +97,7 @@ describe('BulkChangePuppetCAProxyScene', () => {
   });
 
   it('opens the modal with Puppet CA Proxy content when bulk modal is open', async () => {
-    openBulkModal(MODAL_ID, true);
+    await setModalOpen(true);
     renderScene();
 
     expect(
@@ -95,7 +108,7 @@ describe('BulkChangePuppetCAProxyScene', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
     expect(
-      await screen.findByText('Select a Puppet CA Proxy')
+      await screen.findByRole('button', { name: 'Select a Puppet CA Proxy' })
     ).toBeInTheDocument();
     expect(screen.queryByText('Select a Puppet Proxy')).not.toBeInTheDocument();
     expect(screen.queryByText('Change Puppet Proxy')).not.toBeInTheDocument();
@@ -106,17 +119,18 @@ describe('BulkChangePuppetCAProxyScene', () => {
   });
 
   it('shows the all-hosts warning when select all hosts mode is enabled', async () => {
-    openBulkModal(MODAL_ID, true);
+    await setModalOpen(true);
     renderScene({
       contextValue: { ...defaultContextValue, selectAllHostsMode: true },
     });
 
     await screen.findByRole('dialog', { name: 'Change Puppet CA Proxy' });
     expect(screen.getByText('All')).toBeInTheDocument();
+    await flushPatternflyTimers();
   });
 
   it('closes the modal when Cancel is clicked', async () => {
-    openBulkModal(MODAL_ID, true);
+    await setModalOpen(true);
     renderScene();
 
     await screen.findByRole('dialog', { name: 'Change Puppet CA Proxy' });
@@ -130,16 +144,15 @@ describe('BulkChangePuppetCAProxyScene', () => {
   });
 
   it('submits puppet CA proxy change request when confirm is clicked', async () => {
-    openBulkModal(MODAL_ID, true);
+    await setModalOpen(true);
     renderScene();
 
     await screen.findByRole('dialog', { name: 'Change Puppet CA Proxy' });
     await selectPuppetCAProxy();
-    await act(async () => {
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Change Puppet CA Proxy' })
-      );
-    });
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Change Puppet CA Proxy' })
+    );
+    await flushPatternflyTimers();
 
     expect(fetchBulkParams).toHaveBeenCalledTimes(1);
     expect(APIActions.put).toHaveBeenCalledWith(
@@ -157,16 +170,14 @@ describe('BulkChangePuppetCAProxyScene', () => {
   });
 
   it('refreshes table data after successful change', async () => {
-    openBulkModal(MODAL_ID, true);
+    await setModalOpen(true);
     renderScene();
 
     await screen.findByRole('dialog', { name: 'Change Puppet CA Proxy' });
     await selectPuppetCAProxy();
-    await act(async () => {
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Change Puppet CA Proxy' })
-      );
-    });
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Change Puppet CA Proxy' })
+    );
 
     const { handleSuccess } = APIActions.put.mock.calls[0][0];
 
@@ -175,8 +186,10 @@ describe('BulkChangePuppetCAProxyScene', () => {
     });
 
     expect(refreshTableData).toHaveBeenCalledTimes(1);
-    expect(
-      screen.queryByRole('dialog', { name: 'Change Puppet CA Proxy' })
-    ).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Change Puppet CA Proxy' })
+      ).not.toBeInTheDocument();
+    });
   });
 });
