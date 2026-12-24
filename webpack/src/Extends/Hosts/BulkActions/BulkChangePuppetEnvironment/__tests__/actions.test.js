@@ -27,7 +27,7 @@ describe('BulkChangePuppetEnvironment actions', () => {
     expect(APIActions.get).toHaveBeenCalledWith({
       key: PUPPET_ENVIRONMENTS_KEY,
       url: environmentsUrl,
-      params: { per_page: 'all', organization_id: 23 },
+      params: { per_page: 'all', order: 'name', organization_id: 23 },
     });
   });
 

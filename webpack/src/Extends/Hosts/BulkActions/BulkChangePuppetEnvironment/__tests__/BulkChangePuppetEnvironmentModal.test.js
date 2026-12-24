@@ -1,8 +1,9 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { IntlProvider } from 'react-intl';
 import { useDispatch, useSelector } from 'react-redux';
+import { flushPatternflyTimers } from 'foremanReact/common/rtlTestHelpers';
 
 import BulkChangePuppetEnvironmentModal from '../BulkChangePuppetEnvironmentModal';
 import { fetchEnvironments, bulkChangePuppetEnvironment } from '../actions';
@@ -10,53 +11,6 @@ import {
   selectAPIResponse,
   selectAPIStatus,
 } from 'foremanReact/redux/API/APISelectors';
-
-jest.mock('@patternfly/react-core', () => {
-  const React = require('react');
-  const actual = jest.requireActual('@patternfly/react-core');
-
-  const MenuToggle = React.forwardRef(({ children, onClick }, ref) => (
-    <button type="button" ref={ref} onClick={onClick}>
-      {children}
-    </button>
-  ));
-
-  const SelectOption = ({ children, value, onSelect }) => (
-    <button type="button" onClick={event => onSelect(event, value)}>
-      {children}
-    </button>
-  );
-
-  const SelectList = ({ children, onSelect }) => (
-    <div>
-      {React.Children.map(children, child =>
-        React.isValidElement(child)
-          ? React.cloneElement(child, { onSelect })
-          : child
-      )}
-    </div>
-  );
-
-  const Select = ({ children, isOpen, toggle, onSelect }) => (
-    <div>
-      {toggle()}
-      {isOpen &&
-        React.Children.map(children, child =>
-          React.isValidElement(child)
-            ? React.cloneElement(child, { onSelect })
-            : child
-        )}
-    </div>
-  );
-
-  return {
-    ...actual,
-    MenuToggle,
-    Select,
-    SelectList,
-    SelectOption,
-  };
-});
 
 jest.mock('react-redux', () => ({
   ...jest.requireActual('react-redux'),
@@ -83,6 +37,9 @@ jest.mock('../actions', () => ({
   INHERIT_ENVIRONMENT: 'inherit',
 }));
 
+const INPUT_LABEL = 'Select an Environment';
+const TOGGLE_LABEL = 'Environment toggle';
+
 describe('BulkChangePuppetEnvironmentModal', () => {
   const dispatch = jest.fn();
   const fetchBulkParams = jest.fn(
@@ -105,6 +62,13 @@ describe('BulkChangePuppetEnvironmentModal', () => {
       </IntlProvider>
     );
 
+  const openMenu = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: TOGGLE_LABEL }));
+    });
+    await flushPatternflyTimers();
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
     useDispatch.mockReturnValue(dispatch);
@@ -113,29 +77,58 @@ describe('BulkChangePuppetEnvironmentModal', () => {
     useSelector.mockImplementation(selector => selector({}));
   });
 
-  it('renders the environment options', () => {
+  it('renders the environment select', () => {
     renderComponent();
 
     expect(fetchEnvironments).toHaveBeenCalledWith(23);
     expect(
       screen.getAllByText('Change Puppet Environment')[0]
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Select an Environment' })
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText(INPUT_LABEL)).toHaveAttribute(
+      'placeholder',
+      INPUT_LABEL
+    );
     expect(
       screen.getByText(/Changing the Puppet environment will affect/)
     ).toBeInTheDocument();
   });
 
-  it('submits organization scope with the bulk change request', () => {
+  it('lists the inherit option and environments when opened', async () => {
+    renderComponent();
+    await openMenu();
+
+    const options = screen.getAllByRole('option');
+    expect(options.map(option => option.textContent)).toEqual([
+      '*Inherit from host group*',
+      'production',
+    ]);
+  });
+
+  it('filters environments by typed text', async () => {
     renderComponent();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Select an Environment' })
-    );
-    expect(screen.getByText('*Inherit from host group*')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('production'));
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(INPUT_LABEL), {
+        target: { value: 'prod' },
+      });
+    });
+    await flushPatternflyTimers();
+
+    expect(
+      screen.getAllByRole('option').map(option => option.textContent)
+    ).toEqual(['production']);
+  });
+
+  it('submits organization scope with the bulk change request', async () => {
+    renderComponent();
+    await openMenu();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('option', { name: 'production' }));
+    });
+    await flushPatternflyTimers();
+    expect(screen.getByLabelText(INPUT_LABEL)).toHaveValue('production');
+
     fireEvent.click(
       screen.getByRole('button', { name: 'Change Puppet Environment' })
     );

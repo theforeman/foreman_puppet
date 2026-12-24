@@ -14,6 +14,7 @@ export const fetchEnvironments = organizationId => {
     url,
     params: {
       per_page: 'all',
+      order: 'name',
       ...(organizationId ? { organization_id: organizationId } : {}),
     },
   });

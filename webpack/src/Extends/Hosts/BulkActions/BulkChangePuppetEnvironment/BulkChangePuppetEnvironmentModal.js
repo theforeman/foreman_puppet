@@ -8,14 +8,12 @@ import {
   ModalBody,
   ModalFooter,
   ModalHeader,
-  Select,
-  SelectOption,
-  SelectList,
-  MenuToggle,
 } from '@patternfly/react-core';
 import { translate as __ } from 'foremanReact/common/I18n';
 import { addToast } from 'foremanReact/components/ToastsList/slice';
 import { useForemanOrganization } from 'foremanReact/Root/Context/ForemanContext';
+import { LabeledTypeaheadSelect } from 'foremanReact/components/common/LabeledTypeaheadSelect';
+import { appendMenuToOpenModal } from 'foremanReact/components/HostsIndex/BulkActions/helpers';
 import {
   selectAPIStatus,
   selectAPIResponse,
@@ -40,7 +38,6 @@ const BulkChangePuppetEnvironmentModal = ({
 }) => {
   const dispatch = useDispatch();
   const [environmentId, setEnvironmentId] = useState(null);
-  const [environmentSelectOpen, setEnvironmentSelectOpen] = useState(false);
   const currentOrganization = useForemanOrganization();
 
   useEffect(() => {
@@ -54,37 +51,20 @@ const BulkChangePuppetEnvironmentModal = ({
     selectAPIStatus(state, PUPPET_ENVIRONMENTS_KEY)
   );
 
-  const onToggleClick = () => {
-    setEnvironmentSelectOpen(!environmentSelectOpen);
-  };
+  const environmentsResults = environments?.results;
 
-  const handleEnvironmentSelect = (event, selection) => {
-    setEnvironmentId(selection);
-    setEnvironmentSelectOpen(false);
-  };
+  const environmentOptions = (environments?.results || []).map(environment => ({
+    value: `${environment.id}`,
+    label: environment.name,
+  }));
 
-  const getEnvironmentLabel = value => {
-    if (value === INHERIT_ENVIRONMENT) return __('*Inherit from host group*');
-
-    const selectedEnvironment = environments?.results?.find(
-      environment => `${environment.id}` === value
-    );
-    return selectedEnvironment?.name || __('Select an Environment');
-  };
-
-  const toggle = toggleRef => (
-    <MenuToggle
-      ouiaId="bulk-change-env-common-select-toggle"
-      ref={toggleRef}
-      onClick={onToggleClick}
-      isExpanded={environmentSelectOpen}
-      style={{ width: '500px' }}
-    >
-      {environmentId
-        ? getEnvironmentLabel(environmentId)
-        : __('Select an Environment')}
-    </MenuToggle>
+  const selectedEnvironment = environmentsResults?.find(
+    environment => `${environment.id}` === environmentId
   );
+  const selectedLabel =
+    environmentId === INHERIT_ENVIRONMENT
+      ? __('*Inherit from host group*')
+      : selectedEnvironment?.name || '';
 
   const handleModalClose = () => {
     setEnvironmentId(null);
@@ -192,32 +172,23 @@ const BulkChangePuppetEnvironmentModal = ({
           />
         )}
         {environmentsStatus === STATUS.RESOLVED && (
-          <Select
-            id="bulk-change-puppet-environment-select"
-            isOpen={environmentSelectOpen}
-            selected={environmentId}
-            onSelect={handleEnvironmentSelect}
-            onOpenChange={isSelectOpen =>
-              setEnvironmentSelectOpen(isSelectOpen)
-            }
-            toggle={toggle}
-            shouldFocusToggleOnSelect
+          <LabeledTypeaheadSelect
             ouiaId="bulk-change-puppet-environment-select"
-          >
-            <SelectList>
-              <SelectOption value={INHERIT_ENVIRONMENT}>
-                {__('*Inherit from host group*')}
-              </SelectOption>
-              {environments?.results?.map(environment => (
-                <SelectOption
-                  key={`${environment.id}`}
-                  value={`${environment.id}`}
-                >
-                  {environment.name}
-                </SelectOption>
-              ))}
-            </SelectList>
-          </Select>
+            inputAriaLabel={__('Select an Environment')}
+            toggleAriaLabel={__('Environment toggle')}
+            placeholder={__('Select an Environment')}
+            options={[
+              {
+                value: INHERIT_ENVIRONMENT,
+                label: __('*Inherit from host group*'),
+              },
+              ...environmentOptions,
+            ]}
+            selectedLabel={selectedLabel}
+            onSelect={setEnvironmentId}
+            onClear={() => setEnvironmentId(null)}
+            popperProps={{ appendTo: appendMenuToOpenModal }}
+          />
         )}
       </ModalBody>
       <ModalFooter>{modalActions}</ModalFooter>
